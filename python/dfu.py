@@ -91,19 +91,23 @@ class PandaDFU:
       _, h = PandaDFU.spi_connect(None)
       if h is not None:
         dfu_serial = PandaDFU.st_serial_to_dfu_serial(h.get_uid(), h.get_mcu_type())
-        return [dfu_serial, ]
+        return [dfu_serial] if dfu_serial is not None else []
     except PandaSpiException:
       pass
     return []
 
   @staticmethod
-  def st_serial_to_dfu_serial(st: str, mcu_type: McuType = McuType.H7):
+  def st_serial_to_dfu_serial(st: str | None, mcu_type: McuType = McuType.H7) -> str | None:
     if st is None or st == "none":
       return None
     try:
-      uid_base = struct.unpack("H" * 6, bytes.fromhex(st))
-      if mcu_type == McuType.H7:
-        return binascii.hexlify(struct.pack("!HHH", uid_base[1] + uid_base[5], uid_base[0] + uid_base[4], uid_base[3])).upper().decode("utf-8")
+      uid_base = struct.unpack("<6H", bytes.fromhex(st))
+      if mcu_type not in (McuType.F4, McuType.H7):
+        raise ValueError(f"Unknown MCU type {mcu_type!r}")
+      # The F413 ROM's USB serial adds ten to the middle word.
+      offset = 0xA if mcu_type == McuType.F4 else 0
+      serial = struct.pack("!HHH", uid_base[1] + uid_base[5], uid_base[0] + uid_base[4] + offset, uid_base[3])
+      return binascii.hexlify(serial).upper().decode("ascii")
     except struct.error:
       return None
 

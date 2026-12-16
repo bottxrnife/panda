@@ -36,13 +36,15 @@ class STBootloaderUSBHandle(BaseSTBootloaderHandle):
 
     # example from F4: lsusb -v | grep Flash
     # iInterface  4 @Internal Flash  /0x08000000/04*016Kg,01*064Kg,011*128Kg
+    sector_count = None
     for i in range(20):
       desc = libusb_handle.getStringDescriptor(i, 0)
       if desc is not None and desc.startswith("@Internal Flash"):
         sector_count = sum([int(s.split('*')[0]) for s in desc.split('/')[-1].split(',')])
         break
     mcu_by_sector_count = {m.config.sector_count: m for m in McuType}
-    assert sector_count in mcu_by_sector_count, f"Unkown MCU: {sector_count=}"
+    if sector_count not in mcu_by_sector_count:
+      raise ValueError(f"Missing or unsupported DFU flash layout: {sector_count=}")
     self._mcu_type = mcu_by_sector_count[sector_count]
 
   def _status(self) -> None:

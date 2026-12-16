@@ -232,7 +232,14 @@ class Panda:
     self._serial = serial
     self._connect_serial = serial
     self._handle_open = True
-    self.health_version, self.can_version = self.get_packets_versions()
+    try:
+      # Save the MCU identity while the USB application or bootstub is still
+      # reachable. An external reset can precede recover(reset=False).
+      self._dfu_mcu_type = self.get_mcu_type()
+      self.health_version, self.can_version = self.get_packets_versions()
+    except Exception:
+      self.close()
+      raise
     logger.debug("connected")
 
     # disable openpilot's heartbeat checks
@@ -243,9 +250,10 @@ class Panda:
     # reset comms
     self.can_reset_communications()
 
-    # disable automatic CAN-FD switching
-    for bus in range(PANDA_CAN_CNT):
-      self.set_canfd_auto(bus, False)
+    # Only the H7 has CAN FD.
+    if self._dfu_mcu_type == McuType.H7:
+      for bus in range(PANDA_CAN_CNT):
+        self.set_canfd_auto(bus, False)
 
     # set CAN speed
     for bus in range(PANDA_CAN_CNT):
@@ -472,6 +480,8 @@ class Panda:
 
   def recover(self, timeout: int | None = 60, reset: bool = True) -> bool:
     dfu_serial = self.get_dfu_serial()
+    if not dfu_serial:
+      raise ValueError("Cannot recover without a matching DFU serial")
 
     if reset:
       self.reset(enter_bootstub=True)
@@ -480,8 +490,10 @@ class Panda:
     if not self.wait_for_dfu(dfu_serial, timeout=timeout):
       return False
 
-    dfu = PandaDFU(dfu_serial)
-    dfu.recover()
+    with PandaDFU(dfu_serial) as dfu:
+      if dfu.get_mcu_type() != self._dfu_mcu_type:
+        raise ValueError("DFU MCU does not match the connected Panda")
+      dfu.recover()
 
     # reflash after recover
     self.connect(True, True)
@@ -641,6 +653,8 @@ class Panda:
     dat = self._handle.controlRead(Panda.REQUEST_IN, 0xdd, 0, 0, 8)
     if dat and len(dat) == 8:
       return struct.unpack("<II", dat)
+    # Legacy DOS returns three version bytes. Bootstubs can return no
+    # versions. Neither is compatible with the current health/CAN hashes.
     return (0, 0)
 
   def is_internal(self):
@@ -663,7 +677,7 @@ class Panda:
     return self._serial
 
   def get_dfu_serial(self):
-    return PandaDFU.st_serial_to_dfu_serial(self._serial, self.get_mcu_type())
+    return PandaDFU.st_serial_to_dfu_serial(self._serial, self._dfu_mcu_type)
 
   def get_uid(self):
     """
