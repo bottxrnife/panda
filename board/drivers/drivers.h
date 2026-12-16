@@ -6,6 +6,8 @@
 #include "board/crc.h"
 #ifdef STM32H7
 #include "board/stm32h7/lladc_declarations.h"
+#elif defined(STM32F4)
+#include "board/stm32f4/lladc_declarations.h"
 #endif
 
 // ******************** bootkick ********************
@@ -110,6 +112,9 @@ void can_clear_send(FDCAN_GlobalTypeDef *FDCANx, uint8_t can_number);
 void update_can_health_pkt(uint8_t can_number, uint32_t ir_reg);
 
 
+#endif
+
+#if defined(STM32H7) || defined(STM32F4)
 // ******************** harness ********************
 
 #define HARNESS_STATUS_NC 0U

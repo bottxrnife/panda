@@ -49,7 +49,12 @@ int main(void) {
 
   // validate length
   int len = (int)app_start[0];
+  #ifdef STM32F4
+  // Keep the DOS application and signature in the range read by main_comms.h.
+  if ((len < 12) || (len > (0x30000 - RSANUMBYTES))) goto fail;
+  #else
   if ((len < 8) || (len > (0x1000000 - 0x4000 - 4 - RSANUMBYTES))) goto fail;
+  #endif
 
   // compute SHA hash
   uint8_t digest[SHA_DIGEST_SIZE];
